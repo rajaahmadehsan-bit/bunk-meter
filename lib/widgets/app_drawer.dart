@@ -1,34 +1,48 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../app_colors.dart';
-import '../screens/splash_screen.dart';
-import '../screens/home_screen.dart';
-import '../screens/course_detail_screen.dart';
-import '../screens/add_course_screen.dart';
-import '../screens/today_screen.dart';
 import '../screens/deadlines_screen.dart';
+import '../screens/today_screen.dart';
 
+/// Side menu for the main sections. The first three items switch the bottom
+/// navigation tab; the rest push a new screen (so back returns here).
 class AppDrawer extends StatelessWidget {
-  const AppDrawer({super.key});
+  final int selectedIndex;
+  final ValueChanged<int> onSelectTab;
 
-  // Closes the drawer, then replaces the current screen with the chosen one
-  void _go(BuildContext context, Widget screen) {
-    Navigator.pop(context);
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => screen),
-    );
-  }
+  const AppDrawer({
+    super.key,
+    required this.selectedIndex,
+    required this.onSelectTab,
+  });
 
-  Widget _item(BuildContext context, IconData icon, String title, Widget screen) {
+  Widget _tab(BuildContext context, int index, IconData icon, String title) {
     return ListTile(
       leading: Icon(icon, color: AppColors.primary),
       title: Text(title),
-      onTap: () => _go(context, screen),
+      selected: selectedIndex == index,
+      onTap: () {
+        Navigator.pop(context); // close the drawer
+        onSelectTab(index);
+      },
+    );
+  }
+
+  Widget _push(BuildContext context, IconData icon, String title, Widget page) {
+    return ListTile(
+      leading: Icon(icon, color: AppColors.primary),
+      title: Text(title),
+      onTap: () {
+        Navigator.pop(context); // close the drawer
+        Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+
     return Drawer(
       child: ListView(
         padding: EdgeInsets.zero,
@@ -48,19 +62,20 @@ class AppDrawer extends StatelessWidget {
                       fontSize: 22,
                       fontWeight: FontWeight.bold),
                 ),
-                const Text(
-                  'Raja Ahmad Ehsan',
-                  style: TextStyle(color: Colors.white70),
+                Text(
+                  user?.displayName ?? user?.email ?? 'Student',
+                  style: const TextStyle(color: Colors.white70),
                 ),
               ],
             ),
           ),
-          _item(context, Icons.hourglass_top, 'Splash', const SplashScreen()),
-          _item(context, Icons.home, 'My Courses', const HomeScreen()),
-          _item(context, Icons.analytics, 'Course Detail', const CourseDetailScreen()),
-          _item(context, Icons.add_circle, 'Add Course', const AddCourseScreen()),
-          _item(context, Icons.fact_check, "Today's Classes", const TodayScreen()),
-          _item(context, Icons.alarm, 'Deadlines', const DeadlinesScreen()),
+          _tab(context, 0, Icons.dashboard, 'Dashboard'),
+          _tab(context, 1, Icons.menu_book, 'My Courses'),
+          _tab(context, 2, Icons.calendar_month, 'Semester Plan'),
+          const Divider(),
+          _push(context, Icons.fact_check, "Today's Classes",
+              const TodayScreen()),
+          _push(context, Icons.alarm, 'Deadlines', const DeadlinesScreen()),
         ],
       ),
     );

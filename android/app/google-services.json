@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "289765098626",
+    "project_id": "bunk-meter-7308a",
+    "storage_bucket": "bunk-meter-7308a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:289765098626:android:104442a0afc19da622209b",
+        "android_client_info": {
+          "package_name": "com.example.bunk_meter"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD-d-CtGPnRS9f0EBurxcWdutiMq66fLHE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

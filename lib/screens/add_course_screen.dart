@@ -1,101 +1,183 @@
 import 'package:flutter/material.dart';
-import '../widgets/app_drawer.dart';
-import '../widgets/screen_background.dart';
+import '../app_colors.dart';
+import '../constants.dart';
+import '../models/course.dart';
+import '../widgets/app_background.dart';
 
-class AddCourseScreen extends StatelessWidget {
+/// Form screen that returns a new [Course] with Navigator.pop(context, course).
+class AddCourseScreen extends StatefulWidget {
   const AddCourseScreen({super.key});
+
+  @override
+  State<AddCourseScreen> createState() => _AddCourseScreenState();
+}
+
+class _AddCourseScreenState extends State<AddCourseScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameCtrl = TextEditingController();
+  final _codeCtrl = TextEditingController();
+  final _semesterCtrl =
+      TextEditingController(text: '${3 * kClassesPerCreditHour}');
+  final _heldCtrl = TextEditingController(text: '0');
+  final _attendedCtrl = TextEditingController(text: '0');
+  int _credit = 3;
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _codeCtrl.dispose();
+    _semesterCtrl.dispose();
+    _heldCtrl.dispose();
+    _attendedCtrl.dispose();
+    super.dispose();
+  }
+
+  // ---------- Validators ----------
+
+  String? _validateName(String? v) {
+    final s = v?.trim() ?? '';
+    if (s.isEmpty) return 'Course name is required';
+    if (s.length < 3) return 'Name must be at least 3 characters';
+    return null;
+  }
+
+  String? _validateCode(String? v) {
+    final s = v?.trim().toUpperCase() ?? '';
+    if (s.isEmpty) return 'Course code is required';
+    if (!RegExp(r'^[A-Z]{2,4}\d{3}$').hasMatch(s)) {
+      return 'Use a format like CSC303';
+    }
+    return null;
+  }
+
+  String? _validateSemester(String? v) {
+    final n = int.tryParse(v?.trim() ?? '');
+    if (n == null) return 'Enter a whole number';
+    if (n < 1 || n > 200) return 'Must be between 1 and 200';
+    return null;
+  }
+
+  String? _validateHeld(String? v) {
+    final n = int.tryParse(v?.trim() ?? '');
+    if (n == null) return 'Enter a whole number';
+    final total = int.tryParse(_semesterCtrl.text.trim()) ?? 0;
+    if (n < 0 || n > total) return 'Must be between 0 and $total';
+    return null;
+  }
+
+  String? _validateAttended(String? v) {
+    final n = int.tryParse(v?.trim() ?? '');
+    if (n == null) return 'Enter a whole number';
+    final held = int.tryParse(_heldCtrl.text.trim()) ?? 0;
+    if (n < 0 || n > held) return 'Must be between 0 and $held (classes held)';
+    return null;
+  }
+
+  // ---------- Save ----------
+
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+
+    final course = Course(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      name: _nameCtrl.text.trim(),
+      code: _codeCtrl.text.trim().toUpperCase(),
+      creditHours: _credit,
+      semesterTotal: int.parse(_semesterCtrl.text.trim()),
+      held: int.parse(_heldCtrl.text.trim()),
+      attended: int.parse(_attendedCtrl.text.trim()),
+    );
+
+    // Send the new object back to the screen that opened this one.
+    Navigator.pop(context, course);
+  }
+
+  Widget _field(
+    TextEditingController c,
+    String label,
+    String? Function(String?) validator, {
+    bool number = false,
+    String? helper,
+    TextCapitalization caps = TextCapitalization.words,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: TextFormField(
+        controller: c,
+        validator: validator,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
+        keyboardType: number ? TextInputType.number : TextInputType.text,
+        textCapitalization: number ? TextCapitalization.none : caps,
+        decoration: InputDecoration(
+          labelText: label,
+          helperText: helper,
+          filled: true,
+          fillColor: Colors.white,
+          border: const OutlineInputBorder(),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Add Course')),
-      drawer: const AppDrawer(),
-      body: ScreenBackground(
-        image: 'assets/images/bg_add.jpg',
-        child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
+      body: AppBackground(
+        light: true,
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
             children: [
-              Image.asset('assets/images/study.png', height: 120),
-              const SizedBox(height: 20),
-
-              const TextField(
-                decoration: InputDecoration(
-                  labelText: 'Course name',
-                  prefixIcon: Icon(Icons.book),
-                  border: OutlineInputBorder(),
-                ),
+              _field(_nameCtrl, 'Course name', _validateName),
+              _field(_codeCtrl, 'Course code', _validateCode,
+                  helper: 'e.g. CSC303',
+                  caps: TextCapitalization.characters),
+              const Text('Credit hours',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              SegmentedButton<int>(
+                segments: const [
+                  ButtonSegment(value: 1, label: Text('1')),
+                  ButtonSegment(value: 2, label: Text('2')),
+                  ButtonSegment(value: 3, label: Text('3')),
+                  ButtonSegment(value: 4, label: Text('4')),
+                ],
+                selected: {_credit},
+                onSelectionChanged: (s) {
+                  setState(() {
+                    _credit = s.first;
+                    _semesterCtrl.text = '${_credit * kClassesPerCreditHour}';
+                  });
+                },
               ),
               const SizedBox(height: 16),
-
-              const TextField(
-                decoration: InputDecoration(
-                  labelText: 'Course code',
-                  prefixIcon: Icon(Icons.tag),
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              const TextField(
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: 'Required attendance (%)',
-                  prefixIcon: Icon(Icons.percent),
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              const TextField(
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: 'Planned total classes',
-                  prefixIcon: Icon(Icons.event_note),
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 24),
-
+              _field(_semesterCtrl, 'Total classes in the semester',
+                  _validateSemester,
+                  number: true,
+                  helper:
+                      'Auto-filled as credit hours x $kClassesPerCreditHour. Edit if different.'),
+              _field(_heldCtrl, 'Classes held so far', _validateHeld,
+                  number: true),
+              _field(_attendedCtrl, 'Classes you attended so far',
+                  _validateAttended,
+                  number: true),
+              const SizedBox(height: 8),
               SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton.icon(
-                  onPressed: () {}, // does nothing yet
-                  icon: const Icon(Icons.save),
-                  label: const Text('Save Course'),
-                ),
-              ),
-
-              const SizedBox(height: 20),
-
-              // Tip container
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE3F2FD),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.lightbulb, color: Colors.blue),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Tip: most universities require 75% attendance. '
-                        '"Planned total classes" is how many classes this course will hold in the semester.',
-                      ),
-                    ),
-                  ],
+                height: 48,
+                child: ElevatedButton(
+                  onPressed: _save,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: const Text('Save Course'),
                 ),
               ),
             ],
           ),
         ),
-      ),
       ),
     );
   }

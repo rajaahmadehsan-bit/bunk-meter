@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../app_colors.dart';
-import '../widgets/app_drawer.dart';
 import '../widgets/screen_background.dart';
 
 class TodayScreen extends StatelessWidget {
@@ -10,7 +9,6 @@ class TodayScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text("Today's Classes")),
-      drawer: const AppDrawer(),
       body: ScreenBackground(
         image: 'assets/images/bg_today.jpg',
         child: SingleChildScrollView(

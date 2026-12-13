@@ -1,182 +1,235 @@
 import 'package:flutter/material.dart';
 import '../app_colors.dart';
-import '../widgets/app_drawer.dart';
+import '../constants.dart';
+import '../models/course.dart';
 import '../widgets/screen_background.dart';
 
-class CourseDetailScreen extends StatelessWidget {
-  const CourseDetailScreen({super.key});
+/// Shows one course. The selected [Course] arrives through the constructor.
+/// When the user goes back, the (possibly updated) course is returned with
+/// Navigator.pop(context, course).
+class CourseDetailScreen extends StatefulWidget {
+  final Course course;
+
+  const CourseDetailScreen({super.key, required this.course});
+
+  @override
+  State<CourseDetailScreen> createState() => _CourseDetailScreenState();
+}
+
+class _CourseDetailScreenState extends State<CourseDetailScreen> {
+  late Course _course = widget.course;
+  int _skip = 0;
+
+  void _mark(bool present) {
+    if (_course.held >= _course.semesterTotal) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('All classes for this semester are already held')));
+      return;
+    }
+    setState(() => _course = _course.markClass(present: present));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(present ? 'Marked present' : 'Marked absent'),
+        duration: const Duration(seconds: 1),
+      ));
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Course Detail')),
-      drawer: const AppDrawer(),
-      body: ScreenBackground(
-        image: 'assets/images/bg_detail.jpg',
-        child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Mobile App Development',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-              ),
-              const Text(
-                'CSC303  •  Required: 75%',
-                style: TextStyle(color: Colors.grey),
-              ),
-              const SizedBox(height: 20),
+    final c = _course;
+    final color = c.statusColor;
+    final diff = c.percentage - kRequiredPercent;
+    final skip = _skip > c.remaining ? c.remaining : _skip;
+    final finalPct = c.finalPercentIfSkip(skip);
+    final ok = finalPct >= kRequiredPercent;
 
-              // Big percentage circle
-              Center(
-                child: Container(
-                  width: 130,
-                  height: 130,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.green, width: 10),
-                  ),
-                  child: const Center(
-                    child: Text(
-                      '90%',
-                      style:
-                          TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+    // Intercept back (app bar arrow and system back) to return the course.
+    return PopScope<Course>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) Navigator.pop(context, _course);
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Course Detail')),
+        body: ScreenBackground(
+          image: 'assets/images/bg_detail.jpg',
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(c.name,
+                    style: const TextStyle(
+                        fontSize: 22, fontWeight: FontWeight.bold)),
+                Text(
+                  '${c.code}  •  ${c.creditHours} credit hrs  •  Required: $kRequiredPercent%',
+                  style: const TextStyle(color: Colors.black54),
+                ),
+                const SizedBox(height: 20),
+
+                // Big percentage circle
+                Center(
+                  child: Container(
+                    width: 130,
+                    height: 130,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white,
+                      border: Border.all(color: color, width: 10),
+                    ),
+                    child: Center(
+                      child: Text(
+                        '${c.percentage.toStringAsFixed(0)}%',
+                        style: const TextStyle(
+                            fontSize: 32, fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 20),
+                const SizedBox(height: 20),
 
-              // Three stat boxes
-              const Row(
-                children: [
-                  _StatBox(value: '18', label: 'Attended'),
-                  _StatBox(value: '20', label: 'Held'),
-                  _StatBox(value: '2', label: 'Missed'),
-                ],
-              ),
-              const SizedBox(height: 16),
+                Row(
+                  children: [
+                    _StatBox(value: '${c.attended}', label: 'Attended'),
+                    _StatBox(value: '${c.held}', label: 'Held'),
+                    _StatBox(value: '${c.absences}', label: 'Missed'),
+                  ],
+                ),
+                const SizedBox(height: 16),
 
-              // Safe-bunk message
-              const Card(
-                color: Color(0xFFE8F5E9),
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      Icon(Icons.check_circle,
-                          color: AppColors.green, size: 36),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'You can still miss 4 classes and stay above 75%.',
-                          style: TextStyle(fontSize: 16),
+                // Status message
+                Card(
+                  color: Color.lerp(Colors.white, color, 0.12),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Icon(
+                            c.canStillPass
+                                ? Icons.check_circle
+                                : Icons.warning_amber_rounded,
+                            color: color,
+                            size: 36),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(c.statusText,
+                              style: const TextStyle(fontSize: 16)),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 20),
+                const SizedBox(height: 16),
 
-              // Attendance rule container
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE8EAF6),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                // Mark today's class
+                const Text("Mark today's class",
+                    style:
+                        TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Row(
                   children: [
-                    Text('Attendance rule',
-                        style: TextStyle(fontWeight: FontWeight.bold)),
-                    SizedBox(height: 6),
-                    Text('Minimum required: 75%'),
-                    Text('Your current attendance: 90% (15% above the limit)'),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () => _mark(true),
+                        icon: const Icon(Icons.check),
+                        label: const Text('Present'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _mark(false),
+                        style: OutlinedButton.styleFrom(
+                            backgroundColor: Colors.white),
+                        icon: const Icon(Icons.close),
+                        label: const Text('Absent'),
+                      ),
+                    ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 20),
+                const SizedBox(height: 20),
 
-              // What-if simulator (look only)
-              const Text(
-                'What-if simulator',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
+                // Attendance rule container
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE8EAF6),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('If I miss next'),
-                          Row(
-                            children: [
-                              Icon(Icons.remove_circle_outline),
-                              Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 12),
-                                child: Text(
-                                  '3',
-                                  style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                              Icon(Icons.add_circle_outline),
-                            ],
-                          ),
-                          Text('classes'),
-                        ],
-                      ),
-                      Divider(),
+                      const Text('Attendance rule',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 6),
+                      Text('Minimum required: $kRequiredPercent%'),
                       Text(
-                        'Attendance would become 78%',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
+                          'Your current attendance: ${c.percentage.toStringAsFixed(1)}% '
+                          '(${diff.abs().toStringAsFixed(1)}% ${diff >= 0 ? 'above' : 'below'} the limit)'),
+                      Text(
+                          'Allowed absences this semester: ${c.maxAbsences}'),
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 20),
+                const SizedBox(height: 20),
 
-              // Recent classes
-              const Text(
-                'Recent classes',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              const Card(
-                child: Column(
-                  children: [
-                    ListTile(
-                      leading: Icon(Icons.check_circle, color: AppColors.green),
-                      title: Text('Monday, 6 Oct'),
-                      trailing: Text('Present'),
+                // What-if simulator
+                const Text('What-if simulator',
+                    style:
+                        TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('If I miss next'),
+                            Row(
+                              children: [
+                                IconButton(
+                                  onPressed: skip > 0
+                                      ? () => setState(() => _skip = skip - 1)
+                                      : null,
+                                  icon: const Icon(Icons.remove_circle_outline),
+                                ),
+                                Text('$skip',
+                                    style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.bold)),
+                                IconButton(
+                                  onPressed: skip < c.remaining
+                                      ? () => setState(() => _skip = skip + 1)
+                                      : null,
+                                  icon: const Icon(Icons.add_circle_outline),
+                                ),
+                              ],
+                            ),
+                            const Text('classes'),
+                          ],
+                        ),
+                        const Divider(),
+                        Text(
+                          'Final attendance would be ${finalPct.toStringAsFixed(1)}%',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: ok ? AppColors.green : AppColors.red),
+                        ),
+                        const Text(
+                            '(assuming you attend all other remaining classes)',
+                            style: TextStyle(fontSize: 11, color: Colors.grey)),
+                      ],
                     ),
-                    ListTile(
-                      leading: Icon(Icons.cancel, color: AppColors.red),
-                      title: Text('Wednesday, 8 Oct'),
-                      trailing: Text('Absent'),
-                    ),
-                    ListTile(
-                      leading: Icon(Icons.block, color: Colors.grey),
-                      title: Text('Friday, 10 Oct'),
-                      trailing: Text('Cancelled'),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -196,11 +249,9 @@ class _StatBox extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 14),
           child: Column(
             children: [
-              Text(
-                value,
-                style:
-                    const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-              ),
+              Text(value,
+                  style: const TextStyle(
+                      fontSize: 22, fontWeight: FontWeight.bold)),
               Text(label, style: const TextStyle(color: Colors.grey)),
             ],
           ),

@@ -1,8 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
 import 'app_colors.dart';
 import 'screens/splash_screen.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  } catch (e) {
+    runApp(MaterialApp(
+      home: Scaffold(body: Center(child: Text('Firebase error: $e'))),
+    ));
+    return;
+  }
   runApp(const BunkMeterApp());
 }
 
@@ -17,17 +30,12 @@ class BunkMeterApp extends StatelessWidget {
       theme: ThemeData(
         scaffoldBackgroundColor: AppColors.background,
         colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primary),
-        // Makes every AppBar the same color automatically
         appBarTheme: const AppBarTheme(
           backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
           centerTitle: true,
         ),
       ),
-
-      // To see each screen, change ONLY this line and hot restart (Shift+R):
-      //   SplashScreen(), HomeScreen(), CourseDetailScreen(),
-      //   AddCourseScreen(), TodayScreen(), DeadlinesScreen()
       home: const SplashScreen(),
     );
   }
