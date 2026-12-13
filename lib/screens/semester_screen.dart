@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import '../app_colors.dart';
 import '../constants.dart';
 import '../models/course.dart';
+import '../widgets/course_loader.dart';
 
 class SemesterScreen extends StatelessWidget {
-  final List<Course> courses;
+  final CourseLoadState load;
   final Widget? drawer;
 
-  const SemesterScreen({super.key, required this.courses, this.drawer});
+  const SemesterScreen({super.key, required this.load, this.drawer});
 
   @override
   Widget build(BuildContext context) {
@@ -15,9 +16,9 @@ class SemesterScreen extends StatelessWidget {
       backgroundColor: Colors.transparent,
       appBar: AppBar(title: const Text('Semester Plan')),
       drawer: drawer,
-      body: Builder(
-        builder: (context) {
-          final list = courses;
+      body: CourseLoader(
+        load: load,
+        builder: (context, list) {
           if (list.isEmpty) {
             return const Center(
                 child: Text('Add courses to see your semester plan.'));

@@ -3,17 +3,18 @@ import 'package:flutter/material.dart';
 import '../app_colors.dart';
 import '../constants.dart';
 import '../models/course.dart';
+import '../widgets/course_loader.dart';
 import '../services/auth_service.dart';
 import 'add_course_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
-  final List<Course> courses;
+  final CourseLoadState load;
   final ValueChanged<Course> onAdd;
   final Widget? drawer;
 
   const DashboardScreen({
     super.key,
-    required this.courses,
+    required this.load,
     required this.onAdd,
     this.drawer,
   });
@@ -62,9 +63,9 @@ class DashboardScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: Builder(
-        builder: (context) {
-          final list = courses;
+      body: CourseLoader(
+        load: load,
+        builder: (context, list) {
           final held = list.fold<int>(0, (s, c) => s + c.held);
           final attended = list.fold<int>(0, (s, c) => s + c.attended);
           final overall = held == 0 ? null : attended / held * 100;

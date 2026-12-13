@@ -1,13 +1,16 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/course.dart';
+import '../services/firestore_service.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_drawer.dart';
+import '../widgets/course_loader.dart';
 import 'dashboard_screen.dart';
 import 'home_screen.dart';
 import 'semester_screen.dart';
 
-/// Holds the course list and the bottom navigation. Every change to the
-/// list goes through setState here so all tabs update together.
+/// Listens to the user's courses in Firestore and hosts the bottom
+/// navigation. All create / update / delete calls go through here.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -16,8 +19,44 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
+  final _service = FirestoreService();
   int _index = 0;
-  final List<Course> _courses = List.of(dummyCourses);
+
+  StreamSubscription<List<Course>>? _sub;
+  List<Course>? _courses; // null while the first load is in progress
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscribe();
+  }
+
+  /// "Try again" after an error: show the spinner and subscribe again.
+  void _retry() {
+    setState(() {
+      _courses = null;
+      _error = null;
+    });
+    _subscribe();
+  }
+
+  void _subscribe() {
+    _sub?.cancel();
+    _sub = _service.coursesStream().listen(
+          (list) => setState(() {
+            _courses = list;
+            _error = null;
+          }),
+          onError: (Object e) => setState(() => _error = e),
+        );
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
 
   void _showSnack(String text, {VoidCallback? undo}) {
     ScaffoldMessenger.of(context)
@@ -29,25 +68,29 @@ class _MainShellState extends State<MainShell> {
       ));
   }
 
+  /// Firestore writes finish instantly on the device and sync in the
+  /// background, so we don't block the UI; we only report failures.
+  void _run(Future<void> write, String failMessage) {
+    write.catchError((Object e) {
+      if (mounted) _showSnack('$failMessage: ${FirestoreService.friendlyError(e)}');
+    });
+  }
+
   void _addCourse(Course course) {
-    setState(() => _courses.add(course));
+    _run(_service.addCourse(course), 'Could not add course');
     _showSnack('${course.name} added');
   }
 
-  void _updateCourse(Course course) {
-    setState(() {
-      final i = _courses.indexWhere((c) => c.id == course.id);
-      if (i != -1) _courses[i] = course;
+  void _deleteCourse(Course course) {
+    _run(_service.deleteCourse(course.id), 'Could not delete course');
+    _showSnack('${course.name} deleted', undo: () {
+      _run(_service.restoreCourse(course), 'Could not restore course');
     });
   }
 
-  void _deleteCourse(Course course) {
-    final i = _courses.indexWhere((c) => c.id == course.id);
-    if (i == -1) return;
-    setState(() => _courses.removeAt(i));
-    _showSnack('${course.name} deleted', undo: () {
-      setState(() => _courses.insert(i.clamp(0, _courses.length), course));
-    });
+  void _loadSamples() {
+    _run(_service.addSampleCourses(), 'Could not add sample courses');
+    _showSnack('Sample courses added');
   }
 
   @override
@@ -56,6 +99,11 @@ class _MainShellState extends State<MainShell> {
       selectedIndex: _index,
       onSelectTab: (i) => setState(() => _index = i),
     );
+    final load = CourseLoadState(
+      courses: _courses,
+      error: _error,
+      onRetry: _retry,
+    );
 
     return Scaffold(
       body: AppBackground(
@@ -63,16 +111,15 @@ class _MainShellState extends State<MainShell> {
         child: IndexedStack(
           index: _index,
           children: [
-            DashboardScreen(
-                courses: _courses, onAdd: _addCourse, drawer: drawer),
+            DashboardScreen(load: load, onAdd: _addCourse, drawer: drawer),
             HomeScreen(
-              courses: _courses,
+              load: load,
               onAdd: _addCourse,
-              onUpdate: _updateCourse,
               onDelete: _deleteCourse,
+              onLoadSamples: _loadSamples,
               drawer: drawer,
             ),
-            SemesterScreen(courses: _courses, drawer: drawer),
+            SemesterScreen(load: load, drawer: drawer),
           ],
         ),
       ),

@@ -2,6 +2,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../app_colors.dart';
 import '../screens/deadlines_screen.dart';
+import '../screens/holidays_screen.dart';
+import '../services/settings_service.dart';
 import '../screens/today_screen.dart';
 
 /// Side menu for the main sections. The first three items switch the bottom
@@ -76,6 +78,19 @@ class AppDrawer extends StatelessWidget {
           _push(context, Icons.fact_check, "Today's Classes",
               const TodayScreen()),
           _push(context, Icons.alarm, 'Deadlines', const DeadlinesScreen()),
+          _push(context, Icons.celebration, 'Holidays', const HolidaysScreen()),
+          const Divider(),
+          // Saved with SharedPreferences and restored on startup.
+          ValueListenableBuilder<bool>(
+            valueListenable: SettingsService.darkMode,
+            builder: (context, dark, _) => SwitchListTile(
+              secondary: Icon(Icons.dark_mode,
+                  color: Theme.of(context).colorScheme.primary),
+              title: const Text('Dark mode'),
+              value: dark,
+              onChanged: SettingsService.setDarkMode,
+            ),
+          ),
         ],
       ),
     );

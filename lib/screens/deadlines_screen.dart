@@ -30,7 +30,8 @@ class DeadlinesScreen extends StatelessWidget {
                     Icon(Icons.alarm, color: AppColors.red),
                     SizedBox(width: 10),
                     Expanded(
-                      child: Text('Next deadline: Assignment 2: Project UI is due in 2 days.'),
+                      child: Text('Next deadline: Assignment 2: Project UI is due in 2 days.',
+                          style: TextStyle(color: Colors.black87)),
                     ),
                   ],
                 ),

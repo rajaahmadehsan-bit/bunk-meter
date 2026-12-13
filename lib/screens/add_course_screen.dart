@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
+
 import '../app_colors.dart';
 import '../constants.dart';
 import '../models/course.dart';
 import '../widgets/app_background.dart';
 
-/// Form screen that returns a new [Course] with Navigator.pop(context, course).
+/// Form screen that returns a [Course] with Navigator.pop(context, course).
+/// Pass [course] to edit an existing course instead of adding a new one.
 class AddCourseScreen extends StatefulWidget {
-  const AddCourseScreen({super.key});
+  final Course? course;
+
+  const AddCourseScreen({super.key, this.course});
 
   @override
   State<AddCourseScreen> createState() => _AddCourseScreenState();
@@ -14,13 +18,17 @@ class AddCourseScreen extends StatefulWidget {
 
 class _AddCourseScreenState extends State<AddCourseScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _nameCtrl = TextEditingController();
-  final _codeCtrl = TextEditingController();
-  final _semesterCtrl =
-      TextEditingController(text: '${3 * kClassesPerCreditHour}');
-  final _heldCtrl = TextEditingController(text: '0');
-  final _attendedCtrl = TextEditingController(text: '0');
-  int _credit = 3;
+  late final Course? _editing = widget.course;
+  late final _nameCtrl = TextEditingController(text: _editing?.name);
+  late final _codeCtrl = TextEditingController(text: _editing?.code);
+  late final _semesterCtrl = TextEditingController(
+    text: '${_editing?.semesterTotal ?? 3 * kClassesPerCreditHour}',
+  );
+  late final _heldCtrl = TextEditingController(text: '${_editing?.held ?? 0}');
+  late final _attendedCtrl = TextEditingController(
+    text: '${_editing?.attended ?? 0}',
+  );
+  late int _credit = _editing?.creditHours ?? 3;
 
   @override
   void dispose() {
@@ -78,8 +86,19 @@ class _AddCourseScreenState extends State<AddCourseScreen> {
   void _save() {
     if (!_formKey.currentState!.validate()) return;
 
-    final course = Course(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
+    // When editing, copyWith keeps the same id so Firestore updates it.
+    final base =
+        _editing ??
+        const Course(
+          id: '',
+          name: '',
+          code: '',
+          creditHours: 3,
+          semesterTotal: 0,
+          held: 0,
+          attended: 0,
+        );
+    final course = base.copyWith(
       name: _nameCtrl.text.trim(),
       code: _codeCtrl.text.trim().toUpperCase(),
       creditHours: _credit,
@@ -112,7 +131,7 @@ class _AddCourseScreenState extends State<AddCourseScreen> {
           labelText: label,
           helperText: helper,
           filled: true,
-          fillColor: Colors.white,
+          fillColor: Theme.of(context).colorScheme.surface,
           border: const OutlineInputBorder(),
         ),
       ),
@@ -122,7 +141,9 @@ class _AddCourseScreenState extends State<AddCourseScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Course')),
+      appBar: AppBar(
+        title: Text(_editing == null ? 'Add Course' : 'Edit Course'),
+      ),
       body: AppBackground(
         light: true,
         child: Form(
@@ -131,11 +152,17 @@ class _AddCourseScreenState extends State<AddCourseScreen> {
             padding: const EdgeInsets.all(16),
             children: [
               _field(_nameCtrl, 'Course name', _validateName),
-              _field(_codeCtrl, 'Course code', _validateCode,
-                  helper: 'e.g. CSC303',
-                  caps: TextCapitalization.characters),
-              const Text('Credit hours',
-                  style: TextStyle(fontWeight: FontWeight.w600)),
+              _field(
+                _codeCtrl,
+                'Course code',
+                _validateCode,
+                helper: 'e.g. CSC303',
+                caps: TextCapitalization.characters,
+              ),
+              const Text(
+                'Credit hours',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 8),
               SegmentedButton<int>(
                 segments: const [
@@ -153,16 +180,26 @@ class _AddCourseScreenState extends State<AddCourseScreen> {
                 },
               ),
               const SizedBox(height: 16),
-              _field(_semesterCtrl, 'Total classes in the semester',
-                  _validateSemester,
-                  number: true,
-                  helper:
-                      'Auto-filled as credit hours x $kClassesPerCreditHour. Edit if different.'),
-              _field(_heldCtrl, 'Classes held so far', _validateHeld,
-                  number: true),
-              _field(_attendedCtrl, 'Classes you attended so far',
-                  _validateAttended,
-                  number: true),
+              _field(
+                _semesterCtrl,
+                'Total classes in the semester',
+                _validateSemester,
+                number: true,
+                helper:
+                    'Auto-filled as credit hours x $kClassesPerCreditHour. Edit if different.',
+              ),
+              _field(
+                _heldCtrl,
+                'Classes held so far',
+                _validateHeld,
+                number: true,
+              ),
+              _field(
+                _attendedCtrl,
+                'Classes you attended so far',
+                _validateAttended,
+                number: true,
+              ),
               const SizedBox(height: 8),
               SizedBox(
                 height: 48,
@@ -172,7 +209,9 @@ class _AddCourseScreenState extends State<AddCourseScreen> {
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                   ),
-                  child: const Text('Save Course'),
+                  child: Text(
+                    _editing == null ? 'Save Course' : 'Save changes',
+                  ),
                 ),
               ),
             ],

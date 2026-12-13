@@ -29,7 +29,8 @@ class TodayScreen extends StatelessWidget {
                     Icon(Icons.today, color: AppColors.primary),
                     SizedBox(width: 10),
                     Expanded(
-                      child: Text('3 classes today. Mark attendance for each class below.'),
+                      child: Text('3 classes today. Mark attendance for each class below.',
+                          style: TextStyle(color: Colors.black87)),
                     ),
                   ],
                 ),

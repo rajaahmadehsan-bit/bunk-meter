@@ -16,7 +16,11 @@ class AuthGate extends StatelessWidget {
             body: Center(child: CircularProgressIndicator()),
           );
         }
-        return snap.data == null ? const LoginScreen() : const MainShell();
+        final user = snap.data;
+        // Keyed by uid so a different account gets a fresh course listener.
+        return user == null
+            ? const LoginScreen()
+            : MainShell(key: ValueKey(user.uid));
       },
     );
   }

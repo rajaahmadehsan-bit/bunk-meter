@@ -10,6 +10,7 @@ class AppBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Color.lerp(AppColors.primary, Colors.black, 0.45)!;
+    final base = Theme.of(context).colorScheme.surface;
     final decor = (light ? AppColors.primary : Colors.white)
         .withValues(alpha: light ? 0.07 : 0.12);
 
@@ -23,8 +24,8 @@ class AppBackground extends StatelessWidget {
                 end: Alignment.bottomRight,
                 colors: light
                     ? [
-                        AppColors.background,
-                        Color.lerp(AppColors.background, AppColors.primary, 0.14)!,
+                        base,
+                        Color.lerp(base, AppColors.primary, 0.14)!,
                       ]
                     : [AppColors.primary, dark],
               ),

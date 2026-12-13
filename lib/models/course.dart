@@ -12,6 +12,7 @@ class Course {
   final int semesterTotal; // classes planned for the whole semester
   final int held; // classes held so far
   final int attended; // classes attended so far
+  final DateTime? createdAt; // set by Firestore, used for ordering
 
   const Course({
     required this.id,
@@ -21,29 +22,62 @@ class Course {
     required this.semesterTotal,
     required this.held,
     required this.attended,
+    this.createdAt,
   });
 
-  factory Course.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final d = doc.data() ?? {};
-    int n(String key, int fallback) => (d[key] as num?)?.toInt() ?? fallback;
+  /// Builds a Course from a Firestore document's data.
+  factory Course.fromMap(String id, Map<String, dynamic> map) {
+    int n(String key, int fallback) => (map[key] as num?)?.toInt() ?? fallback;
+    final ts = map['createdAt'];
     return Course(
-      id: doc.id,
-      name: (d['name'] ?? '') as String,
-      code: (d['code'] ?? '') as String,
+      id: id,
+      name: (map['name'] ?? '') as String,
+      code: (map['code'] ?? '') as String,
       creditHours: n('creditHours', 3),
       semesterTotal: n('semesterTotal', 48),
       held: n('held', 0),
       attended: n('attended', 0),
+      createdAt: ts is Timestamp ? ts.toDate() : null,
     );
   }
 
+  factory Course.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) =>
+      Course.fromMap(doc.id, doc.data() ?? {});
+
+  /// Converts the Course into a map for Firestore. The id is the document id,
+  /// so it is not stored inside the document.
+  Map<String, dynamic> toMap() => {
+        'name': name,
+        'code': code,
+        'creditHours': creditHours,
+        'semesterTotal': semesterTotal,
+        'held': held,
+        'attended': attended,
+        if (createdAt != null) 'createdAt': Timestamp.fromDate(createdAt!),
+      };
+
+  Course copyWith({
+    String? id,
+    String? name,
+    String? code,
+    int? creditHours,
+    int? semesterTotal,
+    int? held,
+    int? attended,
+  }) =>
+      Course(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        code: code ?? this.code,
+        creditHours: creditHours ?? this.creditHours,
+        semesterTotal: semesterTotal ?? this.semesterTotal,
+        held: held ?? this.held,
+        attended: attended ?? this.attended,
+        createdAt: createdAt,
+      );
+
   /// Returns a copy with one more class held (and attended if [present]).
-  Course markClass({required bool present}) => Course(
-        id: id,
-        name: name,
-        code: code,
-        creditHours: creditHours,
-        semesterTotal: semesterTotal,
+  Course markClass({required bool present}) => copyWith(
         held: held + 1,
         attended: attended + (present ? 1 : 0),
       );
@@ -75,7 +109,7 @@ class Course {
           : 'You can bunk $safeBunks more';
 }
 
-/// Dummy data the app starts with.
+/// Sample courses a new user can load from the empty Courses screen.
 const List<Course> dummyCourses = [
   Course(
     id: 'c1',

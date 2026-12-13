@@ -1,47 +1,86 @@
 import 'package:flutter/material.dart';
 import '../app_colors.dart';
 import '../models/course.dart';
+import '../services/settings_service.dart';
 import '../widgets/course_card.dart';
+import '../widgets/course_loader.dart';
 import 'add_course_screen.dart';
 import 'course_detail_screen.dart';
 
-/// List screen: shows every course with ListView.builder + CourseCard.
-/// The list itself is owned by MainShell, which updates it with setState.
-class HomeScreen extends StatelessWidget {
-  final List<Course> courses;
+/// Courses list with search box and status filter. The data comes from
+/// Firestore through MainShell; the chosen filter is saved in
+/// SharedPreferences so it is still selected after a restart.
+class HomeScreen extends StatefulWidget {
+  final CourseLoadState load;
   final ValueChanged<Course> onAdd;
-  final ValueChanged<Course> onUpdate;
   final ValueChanged<Course> onDelete;
+  final VoidCallback onLoadSamples;
   final Widget? drawer;
 
   const HomeScreen({
     super.key,
-    required this.courses,
+    required this.load,
     required this.onAdd,
-    required this.onUpdate,
     required this.onDelete,
+    required this.onLoadSamples,
     this.drawer,
   });
 
-  /// Opens the Add screen and waits for the new course it returns.
-  Future<void> _openAdd(BuildContext context) async {
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final _searchCtrl = TextEditingController();
+  String _query = '';
+
+  static const _filterLabels = {
+    CourseFilter.all: 'All',
+    CourseFilter.safe: 'Safe',
+    CourseFilter.atRisk: 'At risk',
+    CourseFilter.over: 'Over limit',
+  };
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  bool _matchesFilter(Course c, CourseFilter f) => switch (f) {
+        CourseFilter.all => true,
+        CourseFilter.safe => !c.atRisk,
+        CourseFilter.atRisk => c.atRisk && c.canStillPass,
+        CourseFilter.over => !c.canStillPass,
+      };
+
+  List<Course> _apply(List<Course> all, CourseFilter filter) {
+    final q = _query.trim().toLowerCase();
+    return all
+        .where((c) => _matchesFilter(c, filter))
+        .where((c) =>
+            q.isEmpty ||
+            c.name.toLowerCase().contains(q) ||
+            c.code.toLowerCase().contains(q))
+        .toList();
+  }
+
+  Future<void> _openAdd() async {
     final course = await Navigator.push<Course>(
       context,
       MaterialPageRoute(builder: (_) => const AddCourseScreen()),
     );
-    if (course != null) onAdd(course);
+    if (course != null) widget.onAdd(course);
   }
 
-  /// Sends the tapped course forward to the Detail screen.
-  Future<void> _openDetail(BuildContext context, Course course) async {
-    final updated = await Navigator.push<Course>(
+  void _openDetail(Course course) {
+    Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => CourseDetailScreen(course: course)),
     );
-    if (updated != null) onUpdate(updated);
   }
 
-  Future<void> _confirmDelete(BuildContext context, Course course) async {
+  Future<void> _confirmDelete(Course course) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -57,7 +96,113 @@ class HomeScreen extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true) onDelete(course);
+    if (ok == true) widget.onDelete(course);
+  }
+
+  Widget _searchAndFilter(CourseFilter filter) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Column(
+        children: [
+          TextField(
+            controller: _searchCtrl,
+            onChanged: (v) => setState(() => _query = v),
+            decoration: InputDecoration(
+              hintText: 'Search by name or code',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() => _query = '');
+                      },
+                    ),
+              filled: true,
+              isDense: true,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(30),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final f in CourseFilter.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(_filterLabels[f]!),
+                      selected: filter == f,
+                      onSelected: (_) => SettingsService.setCourseFilter(f),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _list(List<Course> all, CourseFilter filter) {
+    if (all.isEmpty) {
+      return MessageView(
+        icon: Icons.school_outlined,
+        title: 'No courses yet',
+        message: 'Add your semester courses to start tracking attendance.',
+        action: Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          alignment: WrapAlignment.center,
+          children: [
+            FilledButton.icon(
+              onPressed: _openAdd,
+              icon: const Icon(Icons.add),
+              label: const Text('Add course'),
+            ),
+            OutlinedButton.icon(
+              onPressed: widget.onLoadSamples,
+              icon: const Icon(Icons.auto_awesome),
+              label: const Text('Load sample courses'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final shown = _apply(all, filter);
+    return Column(
+      children: [
+        _searchAndFilter(filter),
+        Expanded(
+          child: shown.isEmpty
+              ? const MessageView(
+                  icon: Icons.search_off_rounded,
+                  title: 'No matching courses',
+                  message: 'Try a different search or filter.',
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.only(top: 4, bottom: 90),
+                  itemCount: shown.length,
+                  itemBuilder: (context, i) {
+                    final course = shown[i];
+                    return CourseCard(
+                      key: ValueKey(course.id),
+                      course: course,
+                      onTap: () => _openDetail(course),
+                      onDelete: () => _confirmDelete(course),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -65,29 +210,21 @@ class HomeScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(title: const Text('My Courses')),
-      drawer: drawer,
+      drawer: widget.drawer,
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
-        onPressed: () => _openAdd(context),
+        onPressed: _openAdd,
         icon: const Icon(Icons.add),
         label: const Text('Add course'),
       ),
-      body: courses.isEmpty
-          ? const Center(child: Text('No courses yet. Tap "Add course".'))
-          : ListView.builder(
-              padding: const EdgeInsets.only(top: 8, bottom: 90),
-              itemCount: courses.length,
-              itemBuilder: (context, i) {
-                final course = courses[i];
-                return CourseCard(
-                  key: ValueKey(course.id),
-                  course: course,
-                  onTap: () => _openDetail(context, course),
-                  onDelete: () => _confirmDelete(context, course),
-                );
-              },
-            ),
+      body: CourseLoader(
+        load: widget.load,
+        builder: (context, courses) => ValueListenableBuilder<CourseFilter>(
+          valueListenable: SettingsService.courseFilter,
+          builder: (context, filter, _) => _list(courses, filter),
+        ),
+      ),
     );
   }
 }
